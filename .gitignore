@@ -7,3 +7,8 @@ __pycache__/
 *.log
 mildoc_index/data/
 mildoc_milvus/milvus_local/volumes/
+**/volumes/
+**/node_modules/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/

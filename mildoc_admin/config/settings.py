@@ -14,7 +14,8 @@ ADMIN_ENV_FILE = os.path.join(BASE_DIR, ".env")
 
 # 明确加载管理后台自己的 .env
 load_dotenv(ADMIN_ENV_FILE)
-
+INDEX_ENV_FILE=os.path.join(PROJECT_ROOT,"mildoc_index",".env")
+load_dotenv(INDEX_ENV_FILE)
 #后台管理相关的配置 
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")

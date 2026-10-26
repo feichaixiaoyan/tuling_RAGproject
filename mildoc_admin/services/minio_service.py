@@ -36,17 +36,20 @@ def get_minio_files(path:str="")->list[dict]:
     client=create_minio_client()
     if not client.bucket_exists(MINIO_BUCKET):
         raise ValueError("minio bucket 不存在")
+    #访问看是不是根目录下的
     if path=="":
         search_prefix=""
     elif path.endswith("/"):
         search_prefix=path
     else:
         search_prefix=path+"/"
+
     objects=client.list_objects(
         bucket_name=MINIO_BUCKET,
         prefix=search_prefix,
         recursive=False
     )
+    #判断是文件还是文件夹 
     folders=[]
     files=[]
     folder_paths=set()#文件路径去重
@@ -61,7 +64,7 @@ def get_minio_files(path:str="")->list[dict]:
             folder_paths.add(object_name)
             folders.append({
                 "name":object_name.rstrip("/").split("/")[-1],
-                "path":object_name,
+                "path":object_name.rstrip("/"),
                 "type":"folder",
                 "size":0,
                 "modified":""
@@ -140,6 +143,9 @@ def create_minio_directory(name:str,path:str="")->str:
 
     if re.search(r'[/\\:*?"<>|]', name):
         raise ValueError('目录名称不能包含以下字符：/ \\ : * ? " < > |')
+
+    if path:
+        directory_path=path.rstrip("/")+"/"+name+"/"
     else:
         directory_path=name+"/" #minio当中的目录格式
 
@@ -167,10 +173,118 @@ def create_minio_directory(name:str,path:str="")->str:
     )
     return directory_path
 
+#删除目录
+def delete_minio_directory(path:str)->str:
+    #检查目录是否为空 不为空在删除
+    path=path.strip().rstrip("/")
+    if not path:
+        raise ValueError("目录为空 不能删除根目录")
+    directory=path+"/"
+    client=create_minio_client()
 
+    try:
+        client.stat_object(
+            bucket_name=MINIO_BUCKET,
+            object_name=directory
+        )
+    except  S3Error as e:
+        if e.code in ("NoSuchKey", "NoSuchObject"):
+            raise FileNotFoundError("目录不存在") from e
+        raise
+
+    #查询当前目录下的 所有对象 有的话 则不能删除 没有的话才可以删除
+    objects=client.list_objects(bucket_name=MINIO_BUCKET,prefix=directory,recursive=True)
+    for object in objects:
+        if object.object_name== directory:
+            continue
+        #只要还有其他对象 直接异常
+        raise ValueError("目录不为空 无法删除 请删除目录下对象 再重试")
+
+    #没有文件 开始删除目录
+    client.remove_object(bucket_name=MINIO_BUCKET,object_name=directory)
+
+    return directory
+
+#查询文件详情
+def get_minio_file_info(file_path:str)->dict:
+    """
+         输入：
+        file_path：文件在桶中的完整对象名称。
+        例如“学习资料/Git讲义.pdf”。
+
+        输出：
+        包含文件名、路径、大小、ETag、修改时间的字典。
+    """
+    if not file_path or file_path.endswith("/"):
+        raise ValueError("路劲不正确")
+    client=create_minio_client()
+    try:
+        file_object=client.stat_object(
+            bucket_name=MINIO_BUCKET,
+            object_name=file_path
+        )
+    except S3Error as e:
+        if e.code in ("NoSuchKey", "NoSuchObject"):
+            raise FileNotFoundError("文件不存在") from e
+        raise
+    return {
+        "doc_name":file_path.split("/")[-1],
+        "doc_file_path":file_path,
+        "file_size":file_object.size,
+        "file_etag":(file_object.etag or "").strip('"'),
+        "last_modified":convert_utc_to_local(utc_datetime=file_object.last_modified)
+    } 
+def download_minio_file(file_path:str)->dict:
+    """
+    输入：
+        file_path：文件在桶中的完整对象名称。
+        例如“学习资料/Git讲义.pdf”。
+
+        输出：
+        包含文件名、路径、大小、ETag、修改时间的字典。
+    """
+    if not file_path or file_path.endswith("/"):
+        raise ValueError("路劲不正确")
+    client=create_minio_client()
+    try:
+        file_stat=client.stat_object(
+            bucket_name=MINIO_BUCKET,
+            object_name=file_path
+        )
+        #下载文件
+        response=client.get_object(
+            bucket_name=MINIO_BUCKET,
+            object_name=file_path
+        )
+        try:
+            data=response.read()
+        finally:
+            #关闭响应
+            response.close()
+            #释放连接 归回连接池
+            response.release_conn()
+        
+    except S3Error as e:
+        if e.code in ("NoSuchKey", "NoSuchObject"):
+            raise FileNotFoundError("文件不存在") from e
+        raise
+    return {
+        "file_name":file_path.split("/")[-1],
+        "data":data,
+        "content_type":(file_stat.content_type or "application/octet-stream")
+    }
     
-if __name__ == '__main__':
-    minio_files = get_minio_files()
+#删除文件 
+def delete_minio_file(file_path:str)->dict:
+    file_info=get_minio_file_info(file_path)
 
-    for minio_file in minio_files:
-        print(minio_file)
+    client=create_minio_client()
+    client.remove_object(
+        bucket_name=MINIO_BUCKET,
+        object_name=file_path
+    )
+    return {
+        
+        "file_name":file_info["doc_name"],
+        "file_path":file_info["doc_file_path"]
+    }

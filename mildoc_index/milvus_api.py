@@ -303,12 +303,40 @@ class MilvusAPI:
         except Exception as e:
             logger.error("获取集合信息失败: %s", e)
             return None
+        
+    def get_document_chunks(self,doc_path_name:str,limit:int=100)->list[dict]:
+        if not doc_path_name or not doc_path_name.strip():
+            raise   ValueError("路径不存在")
+        #向量数据库查询
+        results=self.client.query(
+            collection_name=self.collection_name,
+            filter="doc_path_name=={path}",
+            filter_params={"path":doc_path_name},
+            limit=limit,
+            output_fields=[
+                MilvusDocumentField.DOC_NAME.value,
+                MilvusDocumentField.DOC_PATH_NAME.value,
+                MilvusDocumentField.DOC_TYPE.value,
+                MilvusDocumentField.DOC_MD5.value,
+                MilvusDocumentField.DOC_LENGTH.value,
+                MilvusDocumentField.CONTENT.value,
+                MilvusDocumentField.EMBEDDING_MODEL.value,
+            ]
+        )
+        return results
 if __name__ == "__main__":
     api = MilvusAPI()
+    api.initialize()
+    """
+    集合不存在 → 创建集合
+    索引不存在 → 创建索引
+    最后加载集合 → 准备查询
+    """
     collection_info = api.get_collection_info()
 
-    if collection_info:
-        print("集合信息：")
-        print(collection_info)
-    else:
-        print("获取集合信息失败")
+    chunks = api.get_document_chunks("Git讲义.pdf")
+
+    print("本次查到的文本块数量：", len(chunks))
+
+    for i in chunks:
+        print(i)

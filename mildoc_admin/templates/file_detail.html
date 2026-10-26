@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文件详情 - Mildoc 管理后台</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <h1 class="logo">Mildoc 管理后台</h1>
+                <nav class="nav">
+                    <a href="/files" class="nav-link">文件浏览</a>
+                    <div class="user-info">
+                        <span>欢迎，{{ username }}</span>
+                    </div>
+                    <a href="/logout" class="nav-link logout">退出</a>
+                </nav>
+            </div>
+        </header>
+
+        <main class="main">
+<div class="file-detail">
+    <div class="file-detail-header">
+        <h2 class="file-title" id="file-title">文件详情</h2>
+        <div class="header-actions">
+            <a href="#" id="download-btn" class="download-btn">下载地址</a>
+            <a href="#" id="delete-btn" class="delete-btn">删除文件</a>
+            <a href="#" id="back-btn" class="back-btn">← 返回文件列表</a>
+        </div>
+    </div>
+
+    <div id="file-info" class="file-info">
+        <div class="loading">加载中...</div>
+    </div>
+
+    <div id="file-chunks" class="file-chunks" style="display: none;">
+        <h3 class="chunks-title">文件分片信息</h3>
+        <div class="chunks-toggle">
+            <button id="expand-all" class="btn btn-secondary">展开全部</button>
+            <button id="collapse-all" class="btn btn-secondary">折叠全部</button>
+        </div>
+        <div id="chunks-content" class="chunks-content"></div>
+    </div>
+</div>
+</main>
+    </div>
+
+    <script src="{{ url_for('static', path='js/main.js') }}"></script>
+    <script src="{{ url_for('static', path='js/file_detail.js') }}"></script>
+</body>
+</html>
