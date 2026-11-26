@@ -1,6 +1,6 @@
-from dataclasses import dataclass,asdict
+from dataclasses import dataclass,asdict,field
 from enum import Enum
-from pymilvus import MilvusClient,DataType
+from pymilvus import MilvusClient,DataType,Function,FunctionType,CollectionSchema
 import os
 from typing import cast
 from dotenv import load_dotenv
@@ -24,6 +24,7 @@ class MilvusDocument:
     content: str
     content_vector: list[float]
     embedding_model: str
+    chunk_metadata: dict = field(default_factory=dict)  # 用于存储文档块的元数据，例如块索引、页码等
 
 
 #字段对应清单
@@ -62,28 +63,22 @@ class MilvusAPI:
                                   )
         self.vector_dim = int(dimension) if dimension else None
 
-    def create_collection_if_not_exists(self) -> bool:
+    def bulid_collection_schema(self,BM_25:bool=False) -> CollectionSchema:
         """
-        创建集合
+        构建集合的 schema
+        :param BM_25: 是否开启 BM25 模型
         """
-        #判断集合是否存在
-        if self.client.has_collection(self.collection_name):
-            logger.info(f"集合 {self.collection_name} 已存在，跳过创建。")
-            return True
-
-        #不存在则创建集合 
-        schema=self.client.create_schema(
+        schema = self.client.create_schema(
             auto_id=True,
             #只按照我明确列出的字段存数据
             enable_dynamic_field=False,
         )
-        #添加字段
         schema.add_field(
-            field_name=MilvusDocumentField.ID.value,
-            datatype=DataType.INT64,
-            is_primary=True,
-            auto_id=True,
-        )
+                    field_name=MilvusDocumentField.ID.value,
+                    datatype=DataType.INT64,
+                    is_primary=True,
+                    auto_id=True,
+                )
         schema.add_field(
             field_name=MilvusDocumentField.DOC_NAME.value,
             datatype=DataType.VARCHAR,
@@ -108,11 +103,26 @@ class MilvusAPI:
             field_name=MilvusDocumentField.DOC_LENGTH.value,
             datatype=DataType.INT64,
         )
-        schema.add_field(
-            field_name=MilvusDocumentField.CONTENT.value,
-            datatype=DataType.VARCHAR,
-            max_length=65535,
-        )
+        if BM_25:
+                    schema.add_field(field_name="content", datatype=DataType.VARCHAR, max_length=65535,
+                                    enable_analyzer=True)
+                    schema.add_field(field_name="sparse", datatype=DataType.SPARSE_FLOAT_VECTOR)
+                    #定义BM25函数
+                    bm25_function = Function(
+                        name="content_bm25",#将原始文本转换为稀疏向量
+                        input_field_names=["content"],
+                        output_field_names=["sparse"],
+                        function_type=FunctionType.BM25,
+                    )
+                    schema.add_function(
+                        function=bm25_function,
+                    )
+        else:
+            schema.add_field(
+                field_name=MilvusDocumentField.CONTENT.value,
+                datatype=DataType.VARCHAR,
+                max_length=65535,
+            )
         schema.add_field(
             field_name=MilvusDocumentField.CONTENT_VECTOR.value,
             datatype=DataType.FLOAT_VECTOR,
@@ -123,57 +133,114 @@ class MilvusAPI:
             datatype=DataType.VARCHAR,
             max_length=100,
         )
+        schema.add_field(
+            field_name="chunk_metadata",
+            datatype=DataType.JSON,
+        )
+        
+        return schema
+    def create_collection_if_not_exists(self,collection_name:str|None=None,*,BM_25:bool=False) -> bool:
+        """
+        创建集合
+        """
+        name=collection_name if collection_name else self.collection_name
+        #判断集合是否存在
+        if self.client.has_collection(name):
+            info = cast(dict, self.client.describe_collection(name))
+            fields = {field["name"]: field["type"] for field in info["fields"]}
+
+            if BM_25 and fields.get("sparse") != DataType.SPARSE_FLOAT_VECTOR:
+                raise RuntimeError(f"集合 {name} 缺少 BM25 所需的 sparse 字段")
+
+            return True
+
+        #不存在则创建集合 
+        schema = self.bulid_collection_schema(BM_25=BM_25)
+        
+        #添加字段
+        
         # 创建集合 这里的schema 是结构说明书 他会按照 什么样的结构 去创建 
-        self.client.create_collection(collection_name=self.collection_name, schema=schema)
-        logger.info(f"集合 {self.collection_name} 创建成功。")
+        self.client.create_collection(collection_name=name, schema=schema)
+        logger.info(f"集合 {name} 创建成功。")
         return True
+
+    def create_hybrid_collection(self,collection_name:str) -> bool:
+        """
+        创建混合集合
+        """
+        #判断集合是否存在
+        if self.client.has_collection(collection_name):
+            logger.info(f"集合 {collection_name} 已存在，跳过创建。")
+            return True
+        #不存在则创建集合 
+        schema=self.bulid_collection_schema(BM_25=True)
+
+        #创建集合
+        self.client.create_collection(collection_name=collection_name, schema=schema)
+        logger.info(f"集合 {collection_name} 创建成功。")
+        #配置索引
+        index_params=self.client.prepare_index_params()
+        
+        self.load_collection(collection_name)
+        return True
+        
+
     
-    def create_index_if_not_exists(self) -> bool:
+    def create_index_if_not_exists(self,collection_name:str|None=None,*,BM_25:bool=False) -> bool:
         """
         创建索引
         """
+        name=collection_name if collection_name else self.collection_name
         #判断索引是否存在
-        indexs=self.client.list_indexes(self.collection_name)
-        if self.index_name in indexs:
-            logger.info(f"索引 {self.index_name} 已存在，跳过创建。")
-            return True
+        indexs=self.client.list_indexes(name)
+        
         #准备索引配置单 
         params=self.client.prepare_index_params()
-        params.add_index(
-            field_name=MilvusDocumentField.CONTENT_VECTOR.value,
-            index_type="IVF_FLAT",
-            index_name=self.index_name,
-            metric_type="COSINE",
-            params={"nlist": 1024},
-        )
-
-        self.client.create_index(
-            collection_name=self.collection_name,
-            index_params=params,
-        )
-        logger.info(f"索引 {self.index_name} 创建成功。")
+        if self.index_name not in indexs:
+            params.add_index(
+                field_name=MilvusDocumentField.CONTENT_VECTOR.value,
+                index_type="IVF_FLAT",
+                index_name=self.index_name,
+                metric_type="COSINE",
+                params={"nlist": 1024},
+            )
+        sparse_index_name = "sparse_bm25_index"
+        if BM_25 and sparse_index_name not in indexs:
+            params.add_index(
+                field_name="sparse",
+                index_name=sparse_index_name,
+                index_type="SPARSE_INVERTED_INDEX",
+                metric_type="BM25",
+            )
+        if params:
+            self.client.create_index(
+                collection_name=name,
+                index_params=params,
+            )
+            logger.info(f"索引 {self.index_name} 创建成功。")
         return True
 
-    def load_collection(self) -> bool:
+    def load_collection(self,collection_name:str|None=None) -> bool:
         """
         加载集合到milvus服务端的内存 把检索用的数据和索引准备到Milvus 服务端的内存中
         前面干的事情 是不把书存储到仓库 然后要查的书（数据）和目录（index）拿到阅览区 才能开始搜查
         """
-        self.client.load_collection(self.collection_name,replica_number=1)
-        logger.info(f"集合 {self.collection_name} 已加载到内存。")
+        name=collection_name if collection_name else self.collection_name
+        self.client.load_collection(name,replica_number=1)
+        logger.info(f"集合 {name} 已加载到内存。")
         return True
 
-    def initialize(self) -> None:
+    def initialize(self,collection_name:str|None=None,*,BM_25:bool=False) -> None:
         """
         初始化 Milvus，创建集合、索引并加载集合到内存。
         """
-        if not self.create_collection_if_not_exists():
+        if not self.create_collection_if_not_exists(collection_name=collection_name,BM_25=BM_25):
             raise RuntimeError("创建集合失败。")
 
-        if not self.create_index_if_not_exists():
+        if not self.create_index_if_not_exists(collection_name=collection_name,BM_25=BM_25):
             raise RuntimeError("创建索引失败。")
 
-        if not self.load_collection():
+        if not self.load_collection(collection_name=collection_name):
             raise RuntimeError("加载集合到内存失败。")
 
         logger.info("Milvus 初始化完成。")
@@ -325,18 +392,11 @@ class MilvusAPI:
         )
         return results
 if __name__ == "__main__":
+
     api = MilvusAPI()
-    api.initialize()
+    api.initialize("tuling_documents_hybrid", BM_25=True)
     """
     集合不存在 → 创建集合
     索引不存在 → 创建索引
     最后加载集合 → 准备查询
     """
-    collection_info = api.get_collection_info()
-
-    chunks = api.get_document_chunks("Git讲义.pdf")
-
-    print("本次查到的文本块数量：", len(chunks))
-
-    for i in chunks:
-        print(i)

@@ -12,3 +12,5 @@ mildoc_milvus/milvus_local/volumes/
 **/.pytest_cache/
 **/.mypy_cache/
 **/.ruff_cache/
+
+mildoc_chat/data/

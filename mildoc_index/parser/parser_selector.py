@@ -6,9 +6,13 @@ from mildoc_index.parser.none_parser import NoneParser
 from mildoc_index.parser.office_parser import OfficeParser
 from mildoc_index.parser.pdf_parser import PDFParser
 from mildoc_index.parser.text_parser import TextParser
+from mildoc_index.parser.mineru_parser import MineruParser
+from mildoc_index.splitter.document_splitter import DocumentSplitter
+from mildoc_index.parser.parser_schema import ParserDocument
 import os
 import hashlib
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.documents import Document
 from mildoc_index.logger.logger import setup_logging
 
 logger = setup_logging(__name__)
@@ -24,7 +28,10 @@ class Parser_Selector:
         self.chunk_size = chunk_size
         self.overlap_size = overlap_size
         #这是有顺序的 让none_parser来进行兜底
-        self.parser=[MarkdownParser(),TextParser(),OfficeParser(),PDFParser(),NoneParser()]  # 解析器列表，NoneParser放在最后作为兜底解析器)]
+        self.splitter=DocumentSplitter(chunk_size=chunk_size,chunk_overlap=overlap_size)
+        #根据你的切分器选择pdfparser 
+        pdf_parser=(MineruParser() if os.getenv("USE_MINERU","false").lower()=="true" else PDFParser())
+        self.parser=[MarkdownParser(),TextParser(),OfficeParser(),pdf_parser,NoneParser()]  # 解析器列表，NoneParser放在最后作为兜底解析器)]
 
     def add_parser(self,parser:DocumentParser):
         # 可以在这里添加新的解析器,以后入股需要添加解析器的话 就不需要不用修改 self.parsers 那一大段注册列表，直接调用它即可。 
@@ -163,15 +170,20 @@ class Parser_Selector:
                     logger.info("开始解析文件：%s，使用解析器：%s",object_name, parser.__class__.__name__)
             
                     #4.使用解析器解析文件内容
-                    parsed_text: str = parser.parse(data)
+                    chunks: Optional[list[Document]] = None  # 初始化切分后的文档块列表
+                    if isinstance(parser,MineruParser):
+                        parsed_document: ParserDocument = parser.parse_document(data=data,file_name=doc_name)
+                        chunks=self.splitter.split_parser_document(parsed_document)
+                        splited_texts=[chunk.page_content for chunk in chunks]
+                    else:
+                        parsed_text: str = parser.parse(data)
+                        splited_texts=self.splitter.split_text(parsed_text)
             
                     #空的文本内容不需要进行后续处理
-                    if not parsed_text.strip():
-                        logger.warning("文件 %s 解析后内容为空，跳过处理", object_name)
+                    if not splited_texts:
+                        logger.warning("文件 %s 没有可索引的文本", object_name)
                         return None
             
-                    #5.使用 langchain 的 RecursiveCharacterTextSplitter 将文本分割成多个块
-                    splited_texts:list[str] = self.split_text_by_langchain(parsed_text)
                     #返回后续向量化需要的信息 
                     return{
                         "doc_name": doc_name,#文件的名字 Git教程.pdf
@@ -179,7 +191,8 @@ class Parser_Selector:
                         "doc_type": doc_type,#文件的类型：pdf
                         "doc_md5": doc_md5, #文件的MD5值 4f9c12b64ae88d47d2d175c1a4c734a2
                         "doc_length": doc_length, #这个是文件的大小 
-                        "splited_texts": splited_texts 
+                        "splited_texts": splited_texts,
+                        "chunks": chunks #这个是切分后的文档块列表 里面是langchain的Document对象 里面包含了page_content和metadata
                     }
 
         except Exception as e:

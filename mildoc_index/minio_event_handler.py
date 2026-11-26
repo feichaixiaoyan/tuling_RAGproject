@@ -8,6 +8,7 @@ from minio.datatypes import EventIterable
 from urllib.parse import unquote_plus
 from mildoc_index.milvus_api import MilvusAPI, MilvusDocument
 from mildoc_index.embedding import EmbeddingTool
+from langchain_core.documents import Document
 import json
 logger = setup_logging(__name__)
 load_dotenv()  # 加载 .env 文件中的环境变量
@@ -214,20 +215,24 @@ class MinioEventHandler:
         if len(vectors) != len(texts):
             logger.error("文本块数量与向量数量不一致，停止写入")
             return False
-
+        chunks:list[Document]=document.get("chunks", [])
+        if chunks and len(chunks) != len(texts):
+            logger.error("切片元数据与正文数量不一致")
+            return False
         #2.准备插入到Milvus的文档列表
         documents_to_insert:list[MilvusDocument] = [MilvusDocument(
-                
-                    doc_name=document.get("doc_name", ""),
-                    doc_type=document.get("doc_type", ""),
-                    doc_md5=document.get("doc_md5", ""),
-                    doc_length=document.get("doc_length", 0),
-                    doc_path_name=document.get("doc_path_name", ""),
-                    content=text,
-                    content_vector=vector,
-                    embedding_model=self.embedding_tool.model_name,
+                #这里的chunk_metadata 是langchain document当中的metadata
+                chunk_metadata=chunks[index].metadata if chunks else {"chunk_index": index},
+                doc_name=document.get("doc_name", ""),
+                doc_type=document.get("doc_type", ""),
+                doc_md5=document.get("doc_md5", ""),
+                doc_length=document.get("doc_length", 0),
+                doc_path_name=document.get("doc_path_name", ""),
+                content=text,
+                content_vector=vector,
+                embedding_model=self.embedding_tool.model_name,
                 )
-                for text, vector in zip(texts, vectors)
+                for index, (text, vector) in enumerate(zip(texts, vectors))
         ]
         
         

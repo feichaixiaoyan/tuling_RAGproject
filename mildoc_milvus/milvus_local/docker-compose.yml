@@ -65,12 +65,12 @@ services:
 
   attu:
     container_name: milvus-attu
-    image: zilliz/attu:v3.0.0
+    image: zilliz/attu:v2.6.5
     ports:
       - "127.0.0.1:8000:3000"
     environment:
-      MILVUS_ADDRESS: standalone:19530
-      MILVUS_DATABASE: default
+      MILVUS_URL: standalone:19530
+      DATABASE: default
     volumes:
       - attu-data:/data
     depends_on:

@@ -2,37 +2,95 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>Mildoc 管理后台登录</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6f0">
+    <title>登录 · Mildoc 知识库</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/login.css') }}?v=20261028">
+    <script src="{{ url_for('static', path='js/login.js') }}?v=20261028" defer></script>
 </head>
 <body>
-    <h1>Mildoc 管理后台</h1>
+    <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="icon-document" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+        <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+        <symbol id="icon-spark" viewBox="0 0 24 24"><path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/></symbol>
+    </svg>
+    <div class="login-page">
+        <header class="page-header">
+            <div class="brand" aria-label="Mildoc 知识库">
+                <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 9 16 4l10 5-10 5zM6 15l10 5 10-5M6 21l10 5 10-5"/></svg></span>
+                <span class="brand-name">mildoc<span class="brand-dot">.</span></span>
+                <span class="brand-divider"></span><span class="brand-description">知识库工作空间</span>
+            </div>
+            <span class="header-label"><span></span>管理控制台</span>
+        </header>
 
-    {% if error %}
-        <p>{{ error }}</p>
-    {% endif %}
+        <main class="main-layout">
+            <section class="story" aria-labelledby="story-title">
+                <div class="eyebrow"><span class="eyebrow-line"></span> KNOWLEDGE, CONNECTED</div>
+                <h1 id="story-title">让知识有序，<br>让答案<span class="title-accent">有据。</span></h1>
+                <p class="story-description">把分散的文档汇聚成知识，<br>让每一次提问，都找到值得信赖的答案。</p>
 
-    <form method="post" action="/login">
-        <div>
-            <label for="username">用户名</label>
-            <input
-                id="username"
-                name="username"
-                type="text"
-                required
-            >
-        </div>
+                <div class="knowledge-art" aria-hidden="true">
+                    <div class="art-grid"></div>
+                    <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+                    <div class="orbit-dot dot-one"></div><div class="orbit-dot dot-two"></div>
+                    <div class="document-card back-document">
+                        <span class="small-file-icon"><svg><use href="#icon-document"/></svg></span>
+                        <div><span class="document-title">产品使用指南</span><span class="document-subtitle">PDF DOCUMENT</span></div>
+                        <span class="document-state"></span>
+                    </div>
+                    <div class="document-card front-document">
+                        <div class="document-heading"><span class="small-file-icon warm-icon"><svg><use href="#icon-document"/></svg></span><span>团队知识手册</span><span class="file-label">DOC</span></div>
+                        <div class="text-line line-long"></div><div class="text-line line-medium"></div>
+                        <div class="highlight-line"><span></span><span></span></div>
+                        <div class="text-line line-short"></div>
+                        <div class="document-bottom"><span class="tiny-dot"></span>让每一份知识，都被看见</div>
+                    </div>
+                    <div class="answer-card"><span class="answer-icon"><svg><use href="#icon-spark"/></svg></span><div><strong>从文档，到答案</strong><span>连接知识的每一个片段</span></div><span class="answer-check">✓</span></div>
+                    <span class="art-caption">COLLECT. CONNECT. DISCOVER.</span>
+                </div>
+                <div class="story-footnote"><span class="footnote-icon"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m8 12 3 3 5-6"/></svg></span><span>统一管理文档 · 连接你的知识</span></div>
+            </section>
 
-        <div>
-            <label for="password">密码</label>
-            <input
-                id="password"
-                name="password"
-                type="password"
-                required
-            >
-        </div>
+            <section class="form-region" aria-labelledby="login-title">
+                <div class="login-card">
+                    <span class="card-topline"></span>
+                    <div class="welcome-icon" aria-hidden="true"><svg><use href="#icon-spark"/></svg></div>
+                    <p class="card-eyebrow">YOUR KNOWLEDGE WORKSPACE</p>
+                    <h2 id="login-title">欢迎回来</h2>
+                    <p class="login-description">登录 Mildoc，继续管理你的知识库。</p>
 
-        <button type="submit">登录</button>
-    </form>
+                    {% if error %}
+                    <div class="error-message" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3h.01"/></svg><span>{{ error }}</span></div>
+                    {% endif %}
+
+                    <form method="post" action="/login" class="login-form">
+                        <div class="form-field">
+                            <label for="username">用户名</label>
+                            <div class="input-shell">
+                                <svg class="input-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+                                <input id="username" name="username" type="text" placeholder="请输入管理员用户名" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+                            </div>
+                        </div>
+                        <div class="form-field">
+                            <label for="password">密码</label>
+                            <div class="input-shell">
+                                <svg class="input-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+                                <input id="password" name="password" type="password" placeholder="请输入登录密码" autocomplete="current-password" required>
+                                <button class="password-toggle" type="button" aria-label="显示密码" aria-controls="password" aria-pressed="false" hidden>
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <button class="login-button" type="submit"><span>登录工作空间</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+                    </form>
+                    <div class="login-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>请使用管理员为你配置的账号登录</span></div>
+                </div>
+                <p class="form-caption">让知识流动，让工作更从容。</p>
+            </section>
+        </main>
+
+        <footer class="page-footer"><span>MILDOC · KNOWLEDGE WORKSPACE</span><span>每一份知识，都有价值。</span></footer>
+    </div>
 </body>
 </html>

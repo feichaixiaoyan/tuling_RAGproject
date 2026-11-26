@@ -31,10 +31,10 @@ async def home(request:Request):
             url="/login",
             status_code=303
         )
-    return {
-        "message":"登陆成功",
-        "username":user_name
-    }
+    return RedirectResponse(
+        "/files",
+        status_code=303
+    )
 
 
 @router.get("/login")
@@ -44,7 +44,7 @@ async def login_page(request:Request):
     #已经登陆了 跳转到首页
     if user_name is not None:
         return RedirectResponse(
-            "/",
+            "/files",
             status_code=303
         )
     #没有登陆返回 登陆页面
@@ -74,7 +74,7 @@ async def login(request:Request,username:str=Form(...),password:str=Form(...)):
     if (username==ADMIN_USERNAME and password==ADMIN_PASSWORD):
         request.session["username"]=username
         return RedirectResponse(
-            "/",
+            "/files",
             status_code=303,
         )
     return templates.TemplateResponse(
